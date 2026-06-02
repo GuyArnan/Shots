@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Shots">
+  <meta name="theme-color" content="#1a1008">
+  <title>☕ Shots</title>
+
+  <!-- Firebase JS SDK (compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: #1a1008;
+      color: #f0e0c0;
+      font-family: Consolas, 'Courier New', monospace;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* ── HEADER ── */
+    .header {
+      background: #221608;
+      border-bottom: 1px solid #3d2a14;
+      padding: 14px 20px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header-title {
+      font-size: 11px;
+      font-weight: bold;
+      letter-spacing: 0.12em;
+      color: #d4813a;
+    }
+    .sync-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9px;
+      color: #5a4025;
+      letter-spacing: 0.06em;
+    }
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3d2a14;
+      transition: background 0.4s;
+    }
+    .sync-dot.ok    { background: #7ab87a; }
+    .sync-dot.error { background: #e05a2a; }
+
+    /* ── CLOCK ── */
+    .clock {
+      background: #1a1008;
+      border-bottom: 1px solid #3d2a14;
+      text-align: center;
+      padding: 6px;
+      font-size: 11px;
+      color: #5a4025;
+      letter-spacing: 0.08em;
+      flex-shrink: 0;
+    }
+
+    /* ── COUNTER ── */
+    .counter-area {
+      background: #221608;
+      padding: 28px 20px 20px;
+      text-align: center;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .dots {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 22px;
+      margin-bottom: 10px;
+      max-width: 280px;
+    }
+    .dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #d4813a;
+    }
+    .big-num {
+      font-size: 96px;
+      font-weight: 900;
+      color: #d4813a;
+      line-height: 1;
+      margin-bottom: 10px;
+      transition: color 0.3s;
+    }
+    .big-num.locked { color: #5a4025; }
+    .status-text {
+      font-size: 12px;
+      color: #9a7a50;
+      font-style: italic;
+    }
+
+    /* ── BUTTONS ── */
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      padding: 14px 20px;
+      background: #1a1008;
+      flex-shrink: 0;
+    }
+    .btn {
+      border: none;
+      border-radius: 6px;
+      font-family: Consolas, monospace;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.08s, opacity 0.1s;
+      -webkit-appearance: none;
+      outline: none;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.96); opacity: 0.8; }
+    .btn:disabled { opacity: 0.2; cursor: default; }
+    .btn-dec {
+      width: 64px;
+      font-size: 22px;
+      color: #9a7a50;
+      border: 1px solid #3d2a14;
+      background: none;
+      padding: 18px 0;
+      flex-shrink: 0;
+    }
+    .btn-shot {
+      flex: 1;
+      padding: 18px;
+      background: rgba(212,129,58,0.12);
+      border: 1px solid #d4813a;
+      color: #d4813a;
+      font-size: 15px;
+      letter-spacing: 0.08em;
+    }
+
+    /* ── CUTOFF BAR ── */
+    .cutoff-bar {
+      text-align: center;
+      padding: 10px;
+      font-size: 11px;
+      border-top: 1px solid #3d2a14;
+      border-bottom: 1px solid #3d2a14;
+      background: #1a1008;
+      flex-shrink: 0;
+    }
+
+    /* ── HISTORY ── */
+    .history {
+      background: #221608;
+      border-top: 1px solid #3d2a14;
+      padding: 14px 20px 18px;
+      flex-shrink: 0;
+    }
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .history-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #5a4025;
+    }
+    .history-avg {
+      font-size: 10px;
+      font-weight: bold;
+      color: #9a7a50;
+    }
+    .sparkline {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 40px;
+      margin-bottom: 5px;
+    }
+    .spark-bar {
+      flex: 1;
+      border-radius: 2px;
+      min-height: 2px;
+      transition: height 0.3s;
+    }
+    .spark-labels {
+      display: flex;
+      font-size: 9px;
+    }
+    .spark-labels span {
+      flex: 1;
+      text-align: center;
+      color: #5a4025;
+    }
+    .spark-labels .today-lbl { color: #d4813a; font-weight: bold; }
+
+    /* ── STREAK FOOTER ── */
+    .streak-footer {
+      background: #221608;
+      border-top: 1px solid #3d2a14;
+      text-align: center;
+      padding: 8px;
+      font-size: 10px;
+      color: #5a4025;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <span class="header-title">☕ SHOTS</span>
+    <div class="sync-indicator">
+      <div class="sync-dot" id="syncDot"></div>
+      <span id="syncLabel">–</span>
+    </div>
+  </div>
+
+  <div class="clock" id="clock">--:--:--</div>
+
+  <div class="counter-area">
+    <div class="dots" id="dots"></div>
+    <div class="big-num" id="bigNum">–</div>
+    <div class="status-text" id="statusText">Connecting...</div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-dec" id="btnDec" disabled>−</button>
+    <button class="btn btn-shot" id="btnShot" disabled>+ SHOT</button>
+  </div>
+
+  <div class="cutoff-bar" id="cutoffBar" style="color:#5a4025">–</div>
+
+  <div class="history">
+    <div class="history-header">
+      <span class="history-label">14-day history</span>
+      <span class="history-avg" id="histAvg">avg –/day</span>
+    </div>
+    <div class="sparkline" id="sparkline"></div>
+    <div class="spark-labels" id="sparkLabels"></div>
+  </div>
+
+  <div class="streak-footer" id="streakFooter" style="display:none"></div>
+
+  <script>
+    // ── FIREBASE CONFIG ─────────────────────────────────────────────────────────
+    // Replace the placeholder values below with your own Firebase project config.
+    // Get these from: Firebase Console → Project Settings → Your apps → Web app config
+	const firebaseConfig = {
+	  apiKey: "AIzaSyArTGfg1fccwxrEJvAS3hP5LqDKCDSw_0k",
+	  authDomain: "shots-ee914.firebaseapp.com",
+	  projectId: "shots-ee914",
+	  storageBucket: "shots-ee914.firebasestorage.app",
+	  messagingSenderId: "616119572882",
+	  appId: "1:616119572882:web:c52745411a5d0c7eabc94b"
+	};
+    // ────────────────────────────────────────────────────────────────────────────
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const DOC = db.collection('shots').doc('main');
+
+    // ── STATE ──
+    let store = { cfg: { cutoff: '18:00', resetHour: 0 }, data: {}, lastday: null };
+    let todayKey = '';
+
+    // ── HELPERS ──
+    const STATUSES = [
+      'Operational.', 'Cruising altitude.', 'Peak performance.',
+      'Overclock mode.', 'Limits? What limits?', 'Heart rate: elevated.',
+      'Please lie down.', 'You are the coffee.', 'We need to talk.',
+      "I'm calling someone.", 'Transcended humanity.'
+    ];
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function getTodayKey() {
+      const now = new Date();
+      const rh = store.cfg.resetHour || 0;
+      const d = now.getHours() < rh
+        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+        : now;
+      return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+    }
+
+    function isLocked() {
+      const now = new Date();
+      const [ch, cm] = (store.cfg.cutoff || '18:00').split(':').map(Number);
+      return now.getHours() > ch || (now.getHours() === ch && now.getMinutes() >= cm);
+    }
+
+    // ── RENDER ──
+    function render() {
+      todayKey = getTodayKey();
+      const count = store.data[todayKey] || 0;
+      const locked = isLocked();
+
+      // Dots
+      const dotsEl = document.getElementById('dots');
+      dotsEl.innerHTML = '';
+      for (let i = 0; i < Math.min(count, 20); i++) {
+        const d = document.createElement('div');
+        d.className = 'dot';
+        dotsEl.appendChild(d);
+      }
+
+      // Big number
+      const numEl = document.getElementById('bigNum');
+      numEl.textContent = count;
+      numEl.className = 'big-num' + (locked ? ' locked' : '');
+
+      // Status
+      document.getElementById('statusText').textContent = locked
+        ? 'Hard stop. Hydrate.'
+        : STATUSES[Math.min(count, STATUSES.length - 1)];
+
+      // Buttons
+      document.getElementById('btnShot').disabled = locked;
+      document.getElementById('btnDec').disabled = count <= 0;
+
+      // Cutoff bar
+      renderCutoffBar();
+
+      // History
+      renderHistory();
+    }
+
+    function renderCutoffBar() {
+      const now = new Date();
+      const [ch, cm] = (store.cfg.cutoff || '18:00').split(':').map(Number);
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const cutoffMins = ch * 60 + cm;
+      const diff = cutoffMins - nowMins;
+      const el = document.getElementById('cutoffBar');
+
+      if (diff <= 0) {
+        const rh = store.cfg.resetHour || 0;
+        const resetMins = rh * 60;
+        const untilReset = ((resetMins - nowMins) + 1440) % 1440;
+        const rHr = Math.floor(untilReset / 60);
+        const rMin = untilReset % 60;
+        el.textContent = `cutoff ${store.cfg.cutoff} · locked · next: ${pad2(rh)}:00 (-${rHr}h${pad2(rMin)}m)`;
+        el.style.color = '#e05a2a';
+      } else {
+        const dh = Math.floor(diff / 60);
+        const dm = diff % 60;
+        const timeStr = dh > 0 ? `${dh}h ${dm}m` : `${dm}m`;
+        el.textContent = `cutoff ${store.cfg.cutoff} · ${timeStr} left`;
+        el.style.color = diff <= 60 ? '#d4b03a' : '#7ab87a';
+      }
+    }
+
+    function renderHistory() {
+      const now = new Date();
+      const rh = store.cfg.resetHour || 0;
+      const base = now.getHours() < rh
+        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+        : now;
+
+      const days = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i);
+        const key = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+        const label = i === 0 ? 'NOW' : ['S','M','T','W','T','F','S'][d.getDay()];
+        days.push({ key, count: store.data[key] || 0, label, isToday: key === todayKey });
+      }
+
+      const maxVal = Math.max(...days.map(d => d.count), 1);
+      const total = days.reduce((s, d) => s + d.count, 0);
+      document.getElementById('histAvg').textContent = `avg ${(total / 14).toFixed(1)}/day`;
+
+      const sparkEl = document.getElementById('sparkline');
+      const labelsEl = document.getElementById('sparkLabels');
+      sparkEl.innerHTML = '';
+      labelsEl.innerHTML = '';
+
+      days.forEach((day, idx) => {
+        // Bar
+        const bar = document.createElement('div');
+        bar.className = 'spark-bar';
+        const heightPct = day.count === 0 ? 5 : Math.max(10, (day.count / maxVal) * 100);
+        bar.style.height = heightPct + '%';
+        if (day.isToday) {
+          bar.style.background = '#d4813a';
+          bar.style.opacity = '1';
+        } else if (day.count === 0) {
+          bar.style.background = '#3d2a14';
+          bar.style.opacity = '0.7';
+        } else {
+          bar.style.background = '#9a5a20';
+          bar.style.opacity = '0.7';
+        }
+        sparkEl.appendChild(bar);
+
+        // Label (show first, middle, last, and today)
+        const show = idx === 0 || idx === 6 || idx === 13 || day.isToday;
+        const lbl = document.createElement('span');
+        lbl.textContent = show ? day.label : '';
+        if (day.isToday) lbl.className = 'today-lbl';
+        labelsEl.appendChild(lbl);
+      });
+
+      // Streak
+      let streak = 0;
+      for (let i = 0; i < 60; i++) {
+        const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i);
+        const key = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+        if ((store.data[key] || 0) > 0) { streak++; }
+        else if (i > 0) { break; }
+      }
+      const sf = document.getElementById('streakFooter');
+      if (streak >= 2) { sf.style.display = ''; sf.textContent = `☕ ${streak}-day streak`; }
+      else { sf.style.display = 'none'; }
+    }
+
+    // ── SYNC ──
+    function setSyncState(state, label) {
+      const dot = document.getElementById('syncDot');
+      dot.className = 'sync-dot ' + state;
+      document.getElementById('syncLabel').textContent = label;
+    }
+
+    function saveToFirestore() {
+      setSyncState('', 'saving...');
+      DOC.set(store)
+        .then(() => setSyncState('ok', 'synced'))
+        .catch(() => setSyncState('error', 'offline'));
+    }
+
+    // Real-time listener — updates UI whenever Firestore changes (including from PC)
+    DOC.onSnapshot(
+      (snap) => {
+        if (snap.exists) {
+          store = snap.data();
+        }
+        setSyncState('ok', 'live');
+        render();
+      },
+      () => {
+        setSyncState('error', 'offline');
+      }
+    );
+
+    // ── ACTIONS ──
+    document.getElementById('btnShot').addEventListener('click', () => {
+      if (isLocked()) return;
+      todayKey = getTodayKey();
+      store.data[todayKey] = (store.data[todayKey] || 0) + 1;
+      store.lastday = todayKey;
+      render();
+      saveToFirestore();
+    });
+
+    document.getElementById('btnDec').addEventListener('click', () => {
+      todayKey = getTodayKey();
+      const cur = store.data[todayKey] || 0;
+      if (cur <= 0) return;
+      store.data[todayKey] = cur - 1;
+      render();
+      saveToFirestore();
+    });
+
+    // ── CLOCK ──
+    function tick() {
+      const now = new Date();
+      document.getElementById('clock').textContent =
+        `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+      renderCutoffBar();
+    }
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
